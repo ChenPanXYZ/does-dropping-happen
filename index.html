@@ -1,0 +1,770 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="An interactive walk through the proof of Theorem 1.2 of Apers and Edenhofer: when the quantum algorithm drops a term, and why the path count is still exact.">
+<title>Does Dropping Happen?</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=STIX+Two+Text:ital,wght@0,400;0,600;1,400;1,600&display=swap">
+<style>html{color-scheme:light}body{margin:0}img{max-width:100%}[hidden]{display:none!important}</style>
+<style>
+/* Layout: a lab bench. Left, the graph and its controls; right, one proof step at a time, large enough to project. */
+:root {
+  --bg: #ffffff; --panel: #f3f5f9; --ink: #1b2333; --muted: #4a5568; --line: #1e3765; --rule: #d5d9e0;
+  --navy: #1e3765; --accent: #007fa3; --accent-soft: #e6f3f7; --drop: #8a93a3; --ok: #1a7f52; --ok-soft: #e4f4ec;
+  --font: "Inter", "Helvetica Neue", Arial, sans-serif; --math: "STIX Two Text", "Cambria Math", "Times New Roman", serif;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #10151f; --panel: #1a2130; --ink: #e8ecf3; --muted: #a6b0c2; --line: #9fb4dd; --rule: #313a4d;
+  --navy: #b9c9ea; --accent: #4fc3e3; --accent-soft: #14323d; --drop: #7c869a; --ok: #5fd39b; --ok-soft: #153126; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #10151f; --panel: #1a2130; --ink: #e8ecf3; --muted: #a6b0c2; --line: #9fb4dd; --rule: #313a4d;
+  --navy: #b9c9ea; --accent: #4fc3e3; --accent-soft: #14323d; --drop: #7c869a; --ok: #5fd39b; --ok-soft: #153126; color-scheme: dark }
+* { box-sizing: border-box }
+body { background: var(--bg); color: var(--ink); font: 400 17px/1.5 var(--font); padding-block: 20px 40px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)) }
+.wrap { max-width: 1280px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px }
+header h1 { font: 700 30px/1.15 var(--font); color: var(--navy); margin: 0; text-wrap: balance }
+header p { margin: 6px 0 0; color: var(--muted); max-width: 70ch }
+.kicker { font: 700 14px/1.2 var(--font); letter-spacing: .06em; text-transform: uppercase; color: var(--accent); margin: 0 0 4px }
+.bench { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 22px; align-items: start }
+@media (max-width: 900px) { .bench { grid-template-columns: minmax(0, 1fr) } }
+.col { display: flex; flex-direction: column; gap: 14px; min-width: 0 }
+.m { font-family: var(--math); font-style: italic; font-size: 1.08em }
+.num { font-variant-numeric: tabular-nums }
+svg text { font-family: var(--font) }
+svg .mt { font-family: var(--math); font-style: italic }
+
+/* graph */
+.graphbox { border-top: 3px solid var(--navy); padding-top: 10px }
+#graph { width: 100%; height: auto; display: block }
+#graph .edge { stroke: var(--line); stroke-width: 1.6; fill: none }
+#graph .edge.att { stroke: var(--drop); stroke-dasharray: 5 4 }
+#graph .edge.onpath { stroke: var(--accent); stroke-width: 3.2 }
+#graph .node circle { fill: var(--bg); stroke: var(--line); stroke-width: 1.6 }
+#graph .node text { fill: var(--ink); font-size: 19px; text-anchor: middle; dominant-baseline: central }
+#graph .node.pick { cursor: pointer }
+#graph .node.pick:hover circle, #graph .node.pick:focus-visible circle { stroke-width: 3 }
+#graph .node.st circle { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 2.6 }
+#graph .node.st text { fill: var(--accent); font-weight: 600 }
+#graph .node.chain circle { stroke: var(--drop) }
+#graph .cap { fill: var(--muted); font-size: 16px }
+#graph .tag { fill: var(--accent); font-size: 15px; font-weight: 700 }
+.arrow { fill: var(--line) } .arrow-att { fill: var(--accent) } .arrow-drop { fill: var(--drop) }
+.controls { display: flex; flex-direction: column; gap: 12px }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center }
+.seg { display: inline-flex; border: 1.5px solid var(--navy); border-radius: 8px; overflow: hidden }
+.seg button { border: 0; background: transparent; color: var(--navy); font: 600 15px var(--font); padding: 8px 14px; cursor: pointer }
+.seg button[aria-pressed="true"] { background: var(--navy); color: var(--bg) }
+button.act { border: 1.5px solid var(--navy); background: var(--navy); color: var(--bg); font: 600 15px var(--font); padding: 9px 14px; border-radius: 8px; cursor: pointer; text-align: left }
+button.ghost { border: 1.5px solid var(--rule); background: transparent; color: var(--ink); font: 600 15px var(--font); padding: 9px 14px; border-radius: 8px; cursor: pointer }
+button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px }
+button:disabled { opacity: .45; cursor: default }
+input[type="number"] { font: 600 16px var(--font); color: var(--ink); background: var(--bg); border: 1.5px solid var(--rule); border-radius: 8px; padding: 8px 10px; width: 8.5em }
+.hint { color: var(--muted); font-size: 14.5px; margin: 0 }
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin: 0 }
+.facts div { background: var(--panel); border-radius: 8px; padding: 8px 12px }
+.facts dt { color: var(--muted); font-size: 13.5px } .facts dd { margin: 0; font: 600 20px/1.3 var(--font); font-variant-numeric: tabular-nums }
+
+/* stepper */
+.steps { display: flex; flex-wrap: wrap; gap: 6px }
+.steps button { border: 0; border-top: 3px solid var(--rule); background: transparent; color: var(--muted); font: 600 14.5px/1.25 var(--font); padding: 8px 8px 4px 0; cursor: pointer; text-align: left; flex: 1 1 120px; display: flex; gap: 7px; align-items: baseline }
+.steps .n { flex: none; width: 1.55em; height: 1.55em; border-radius: 50%; border: 1.5px solid currentColor; display: inline-grid; place-items: center; font-size: 12.5px }
+.steps button[aria-current="step"] .n { background: var(--accent); border-color: var(--accent); color: var(--bg) }
+.steps button[aria-current="step"] { border-top-color: var(--accent); color: var(--accent) }
+.steps button.done { border-top-color: var(--navy); color: var(--navy) }
+#panel { min-height: 420px; display: flex; flex-direction: column; gap: 14px }
+#panel h2 { font: 700 27px/1.2 var(--font); color: var(--navy); margin: 0; text-wrap: balance }
+#panel p { margin: 0; max-width: 62ch }
+.eq { font: 400 23px/1.45 var(--font); font-variant-numeric: tabular-nums; overflow-x: auto; padding: 2px 0 }
+.eq .m { font-size: 1.08em }
+.eq b { color: var(--accent); font-weight: 600 }
+.lines { display: flex; flex-direction: column; gap: 10px }
+.line { border-top: 1.5px solid var(--navy); padding-top: 8px }
+.line .lab { font: 700 14px var(--font); color: var(--accent); letter-spacing: .03em }
+.line .why { color: var(--muted); font-size: 15.5px }
+.verdict { border-radius: 10px; padding: 12px 16px; font: 600 20px/1.35 var(--font) }
+.verdict.keep { background: var(--ok-soft); color: var(--ok) }
+.verdict.dropv { background: var(--accent-soft); color: var(--accent) }
+.note { color: var(--muted); font-size: 14.5px }
+.nav { display: flex; gap: 10px; margin-top: auto; padding-top: 6px }
+#plot, #round { width: 100%; height: auto; display: block }
+#plot .axis, #round .axis { stroke: var(--ink); stroke-width: 1.4 }
+#plot .tick, #round .tick { stroke: var(--ink); stroke-width: 1 }
+#plot text, #round text { fill: var(--muted); font-size: 14px }
+#plot .cut { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1.2 }
+#plot .cutlab { fill: var(--accent); font-weight: 700 }
+#plot .kept { fill: var(--navy) } #plot .band { fill: var(--navy); opacity: .85 }
+#plot .dropped { fill: var(--bg); stroke: var(--drop); stroke-width: 2.4 }
+#plot .droplab { fill: var(--ink); font-weight: 600 }
+#plot .brk { stroke: var(--ink); stroke-width: 1.4 }
+#round .zone { fill: var(--ok-soft) } #round .budget { fill: var(--accent-soft); stroke: var(--accent) }
+#round .truth { stroke: var(--navy); stroke-width: 2.5 } #round .est { fill: var(--accent) }
+#round .lab { fill: var(--ink); font-weight: 600 }
+sup { font-size: .68em; line-height: 0 }
+#plot, #round { max-width: 100% }
+@media (max-width: 600px) {
+  body { font-size: 16px; padding-block: 14px 28px }
+  header h1 { font-size: 24px }
+  #panel { min-height: 0 }
+  #panel h2 { font-size: 21px }
+  .eq { font-size: 18.5px }
+  .verdict { font-size: 17px; padding: 10px 12px }
+  .steps { gap: 4px 8px }
+  .steps button { flex: 1 1 28%; font-size: 13px; padding: 6px 4px 2px 0 }
+  .controls .row > button.act, .controls .row > button.ghost { flex: 1 1 100% }
+  .seg { flex: 1 1 100% } .seg button { flex: 1 1 50%; padding: 9px 8px }
+  .nav button { flex: 1 1 50%; text-align: center; padding: 12px 10px }
+  .facts { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  .facts dd { font-size: 18px }
+}
+.how { margin: 12px 0 0; padding: 0; list-style: none; counter-reset: how; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 18px; max-width: 980px }
+.how li { counter-increment: how; border-top: 3px solid var(--navy); padding-top: 8px; color: var(--muted); font-size: 15.5px }
+.how li::before { content: counter(how); display: block; font: 700 22px/1.1 var(--font); color: var(--accent) }
+.how b { color: var(--ink); font-weight: 600 }
+.lead { font-size: 18px; color: var(--ink) }
+.seg button + button { border-left: 1.5px solid var(--navy) }
+#presets button { padding: 8px 11px; font-variant-numeric: tabular-nums }
+.tablewrap { overflow-x: auto }
+.nw { white-space: nowrap } .short { display: none }
+.ptable { border-collapse: collapse; font-size: 16px; font-variant-numeric: tabular-nums; min-width: 100% }
+.ptable th, .ptable td { padding: 7px 8px; text-align: center; border-bottom: 1px solid var(--navy) }
+.ptable thead th { color: var(--navy); font-weight: 600; vertical-align: bottom; border-bottom-width: 1.5px }
+.ptable thead th small { display: block; font: 700 11.5px/1.2 var(--font); color: var(--accent); letter-spacing: .02em }
+.ptable thead th.st .m { color: var(--accent) }
+.ptable tbody th { text-align: left; font-weight: 500; color: var(--muted); font-size: 15px; padding-left: 0 }
+.ptable td { color: var(--drop) } .ptable td.on { color: var(--ink); font-weight: 600 }
+.ptable .added { font-size: 14px; color: var(--muted); white-space: nowrap; font-weight: 500 }
+.frac { display: inline-flex; flex-direction: column; vertical-align: middle; text-align: center; margin: 0 .15em; line-height: 1.25 }
+.frac > span:first-child { border-bottom: 1.5px solid currentColor; padding: 0 .3em 1px }
+.frac > span:last-child { padding: 1px .3em 0 }
+.sum { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; font: 400 18px/1.3 var(--font); font-variant-numeric: tabular-nums }
+.sum .chip { background: var(--panel); border-radius: 6px; padding: 3px 8px; white-space: nowrap }
+.sum b { color: var(--accent) }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0 }
+.legend .sw { display: inline-block; width: 14px; height: 14px; border-radius: 3px; margin-right: 6px; vertical-align: -2px }
+.legend .sw.zone { background: var(--ok-soft); border: 1px solid var(--ok) } .legend .sw.budget { background: var(--accent-soft); border: 1px solid var(--accent) }
+.nav { align-items: center } .nav .count { color: var(--muted); font-size: 14.5px; font-variant-numeric: tabular-nums }
+.nav #next { margin-left: auto }
+.keys { margin: 0 }
+@media (hover: none) { .keys { display: none } }
+.gloss { border-top: 1.5px solid var(--navy); padding-top: 10px }
+.gloss summary { cursor: pointer; font: 600 16px var(--font); color: var(--navy) }
+.gloss dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px 24px; margin: 12px 0 0 }
+.gloss dt { font-weight: 600 } .gloss dd { margin: 2px 0 0; color: var(--muted); font-size: 15.5px }
+@media (max-width: 600px) {
+  .how { grid-template-columns: minmax(0, 1fr); gap: 8px }
+  .how li { position: relative; padding-left: 1.5em; border-top-width: 1.5px } .how li::before { position: absolute; left: 0; top: 8px; font-size: 18px }
+  .lead { font-size: 16.5px }
+  .ptable { font-size: 14.5px } .ptable th, .ptable td { padding: 6px 5px } .ptable tbody th { font-size: 13.5px }
+  .sum { font-size: 15.5px }
+  .nav .count { display: none }
+  .long { display: none } .short { display: inline }
+  .ptable tbody th { white-space: nowrap }
+}
+</style>
+</head>
+<body>
+
+
+<div class="wrap">
+  <header>
+    <p class="kicker">Theorem 1.2 · Apers &amp; Edenhofer</p>
+    <h1>Does dropping happen?</h1>
+    <p>A quantum algorithm counts the paths from <span class="m">s</span> to <span class="m">t</span> by adding up many terms, and it drops the terms that would cost too much memory. This page shows, with real numbers, when a term is dropped and why the answer is still exact.</p>
+    <ol class="how">
+      <li><b>Walk through the five steps</b> on the small graph. Nothing is dropped.</li>
+      <li><b>Add 100,000 vertices</b> and walk through again. One term is dropped.</li>
+      <li><b>Try another source or target</b> by tapping a vertex.</li>
+    </ol>
+  </header>
+
+  <div class="bench">
+    <div class="col">
+      <div class="graphbox">
+        <svg id="graph" viewBox="0 0 560 392" role="img" aria-label="The graph">
+          <defs>
+            <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="arrow"/></marker>
+            <marker id="ah2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="arrow-att"/></marker>
+            <marker id="ah3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="arrow-drop"/></marker>
+          </defs>
+          <g id="g-edges"></g><g id="g-nodes"></g><g id="g-caps"></g>
+        </svg>
+        <p class="hint" id="graphcap"></p>
+      </div>
+      <div class="controls">
+        <div class="row">
+          <span>Tap a vertex to make it</span>
+          <span class="seg" role="group" aria-label="Which endpoint a click sets">
+            <button id="pick-s" type="button" aria-pressed="true">the source</button>
+            <button id="pick-t" type="button" aria-pressed="false">the target</button>
+          </span>
+        </div>
+        <div class="row">
+          <label for="xin">Vertices to add</label>
+          <span class="seg" id="presets" role="group" aria-label="Common sizes">
+            <button type="button" data-x="20" aria-pressed="false">20</button>
+            <button type="button" data-x="1000" aria-pressed="false">1,000</button>
+            <button type="button" data-x="100000" aria-pressed="true">100,000</button>
+          </span>
+          <input id="xin" type="number" min="2" max="300000" step="1" value="100000" inputmode="numeric" aria-label="Vertices to add, any number from 2 to 300,000">
+        </div>
+        <div class="row">
+          <button id="add" type="button" class="act">Add 100,000 vertices, keeping both bounds for s and t</button>
+          <button id="remove" type="button" class="ghost" hidden>Remove them</button>
+        </div>
+        <p class="hint" id="addhint">The added vertices form a chain. Each one points to the next and to the one after, so the number of paths along the chain roughly doubles every two vertices. The chain is attached so that no count out of the source or into the target changes.</p>
+        <dl class="facts" id="facts"></dl>
+      </div>
+    </div>
+
+    <div class="col">
+      <div class="steps" id="steps" role="tablist" aria-label="Proof steps"></div>
+      <section id="panel" aria-live="polite"></section>
+      <p class="hint keys">The ← and → keys also move between steps.</p>
+    </div>
+  </div>
+
+  <details class="gloss">
+    <summary>What the words mean</summary>
+    <dl>
+      <div><dt>Path count <span class="m">N</span>(<span class="m">s</span>, <span class="m">t</span>)</dt><dd>The number of different routes from <span class="m">s</span> to <span class="m">t</span> that follow the arrows.</dd></div>
+      <div><dt>The bound <span class="m">p</span></dt><dd>The largest number of paths from the source to any one vertex, or from any one vertex to the target.</dd></div>
+      <div><dt>Singular values</dt><dd>A list of <span class="m">n</span> positive numbers that describe the matrix <span class="m">L</span> = <span class="m">I</span> − <span class="m">A</span>, where <span class="m">A</span> records the arrows. The path count is a sum with one term per singular value.</dd></div>
+      <div><dt>Cutoff</dt><dd>Terms whose singular value is below it are dropped. Theorem 1.2 uses 1 / (5<span class="m">n</span><sup>2</sup><span class="m">p</span><sup>2</sup>).</dd></div>
+      <div><dt>What is simulated</dt><dd>Every number is computed by ordinary code in your browser. Only the estimate error in the last step is picked at random.</dd></div>
+    </dl>
+  </details>
+</div>
+<script>
+// Math core for the Theorem 1.2 demo. Plain script: works in the page and in node (tests).
+// Graph: the 7-vertex example, plus an optional chain c1..cX with edges ci->ci+1 and ci->ci+2
+// (Fibonacci-many paths), attached by s->cX and c1->t so that every count out of s and into t is unchanged.
+'use strict';
+const BASE = ['s', 'x', 'a', 'b', 'c', 't', 'y'];
+const BASE_EDGES = [['s', 'a'], ['s', 'b'], ['x', 'b'], ['x', 'y'], ['a', 'c'], ['a', 't'], ['b', 'y']];
+const NB = BASE.length;
+const PHI = (1 + Math.sqrt(5)) / 2;
+
+function buildGraph(S, T, X) {
+  const n = NB + X, out = [], inn = [];
+  for (let i = 0; i < n; i++) { out.push([]); inn.push([]); }
+  const add = (u, v) => { out[u].push(v); inn[v].push(u); };
+  BASE_EDGES.forEach(([u, v]) => add(BASE.indexOf(u), BASE.indexOf(v)));
+  const c = (i) => NB + i - 1; // chain vertex c_i, i = 1..X
+  for (let i = 1; i <= X; i++) { if (i + 1 <= X) add(c(i), c(i + 1)); if (i + 2 <= X) add(c(i), c(i + 2)); }
+  if (X > 0) { add(S, c(X)); add(c(1), T); }
+  // topological order (Kahn)
+  const deg = inn.map((a) => a.length), order = [], stack = [];
+  for (let i = n - 1; i >= 0; i--) if (deg[i] === 0) stack.push(i);
+  while (stack.length) { const u = stack.pop(); order.push(u); for (const v of out[u]) if (--deg[v] === 0) stack.push(v); }
+  if (order.length !== n) throw new Error('graph has a cycle');
+  // path counts out of S and into T (plain doubles: these stay small by construction)
+  const fromS = new Float64Array(n), toT = new Float64Array(n);
+  fromS[S] = 1; for (const u of order) for (const v of out[u]) fromS[v] += fromS[u];
+  toT[T] = 1; for (let k = n - 1; k >= 0; k--) { const u = order[k]; for (const v of out[u]) toT[u] += toT[v]; }
+  let p = 1, rowSq = 0, colSq = 0;
+  for (let i = 0; i < n; i++) { p = Math.max(p, fromS[i], toT[i]); rowSq += fromS[i] * fromS[i]; colSq += toT[i] * toT[i]; }
+  return { n, X, S, T, out, inn, order, fromS, toT, p, rowNorm: Math.sqrt(rowSq), colNorm: Math.sqrt(colSq), N: fromS[T], c };
+}
+
+// log10 of the number of paths from c_1 to c_X (a Fibonacci number)
+function log10ChainPaths(X) { return X < 2 ? 0 : X * Math.log10(PHI) - 0.5 * Math.log10(5); }
+
+// ---------------------------------------------------------------- dense SVD (one-sided Jacobi), small n
+function denseL(g) {
+  const n = g.n, L = [];
+  for (let i = 0; i < n; i++) { const r = new Float64Array(n); r[i] = 1; for (const j of g.out[i]) r[j] -= 1; L.push(r); }
+  return L;
+}
+function jacobiSVD(M) { // M: n x n rows. Returns sigma[], U (columns as arrays), V (columns as arrays): M = sum sigma_k u_k v_k^T
+  const n = M.length, A = [], V = [];
+  for (let j = 0; j < n; j++) { const col = new Float64Array(n); for (let i = 0; i < n; i++) col[i] = M[i][j]; A.push(col); const v = new Float64Array(n); v[j] = 1; V.push(v); }
+  for (let sweep = 0; sweep < 60; sweep++) {
+    let off = 0;
+    for (let p = 0; p < n - 1; p++) for (let q = p + 1; q < n; q++) {
+      const a = A[p], b = A[q]; let al = 0, be = 0, ga = 0;
+      for (let i = 0; i < n; i++) { al += a[i] * a[i]; be += b[i] * b[i]; ga += a[i] * b[i]; }
+      if (Math.abs(ga) <= 1e-15 * Math.sqrt(al * be) || ga === 0) continue;
+      off = Math.max(off, Math.abs(ga) / Math.sqrt(al * be));
+      const zeta = (be - al) / (2 * ga), t = Math.sign(zeta || 1) / (Math.abs(zeta) + Math.sqrt(1 + zeta * zeta));
+      const cs = 1 / Math.sqrt(1 + t * t), sn = cs * t, vp = V[p], vq = V[q];
+      for (let i = 0; i < n; i++) {
+        const x = a[i], y = b[i]; a[i] = cs * x - sn * y; b[i] = sn * x + cs * y;
+        const vx = vp[i], vy = vq[i]; vp[i] = cs * vx - sn * vy; vq[i] = sn * vx + cs * vy;
+      }
+    }
+    if (off < 1e-14) break;
+  }
+  const res = [];
+  for (let j = 0; j < n; j++) { let s = 0; for (let i = 0; i < n; i++) s += A[j][i] * A[j][i]; s = Math.sqrt(s); const u = new Float64Array(n); if (s > 0) for (let i = 0; i < n; i++) u[i] = A[j][i] / s; res.push({ sigma: s, u, v: V[j] }); }
+  res.sort((x, y) => x.sigma - y.sigma);
+  return res;
+}
+
+// ---------------------------------------------------------------- wide-range numbers: value = m * SC^k
+const SC = Math.pow(2, 400), SCI = Math.pow(2, -400), LOG10SC = 400 * Math.log10(2);
+function bvNew(n) { return { m: new Float64Array(n), k: new Int32Array(n) }; }
+function bvFrom(x) { const b = bvNew(x.length); b.m.set(x); return b; }
+// acc (am, ak) += (bm, bk); returns via the two-element scratch array
+const _acc = [0, 0];
+function accAdd(am, ak, bm, bk) {
+  if (bm === 0) { _acc[0] = am; _acc[1] = ak; return; }
+  if (am === 0) { _acc[0] = bm; _acc[1] = bk; return; }
+  let m, k;
+  if (ak === bk) { m = am + bm; k = ak; }
+  else if (ak === bk + 1) { m = am + bm * SCI; k = ak; }
+  else if (bk === ak + 1) { m = bm + am * SCI; k = bk; }
+  else if (ak > bk) { m = am; k = ak; } else { m = bm; k = bk; }
+  const a = Math.abs(m);
+  if (a >= SC) { m *= SCI; k += 1; } else if (a !== 0 && a < SCI) { m *= SC; k -= 1; }
+  _acc[0] = m; _acc[1] = k;
+}
+// y = L^{-1} x : y[i] = x[i] + sum over edges i->j of y[j]   (reverse topological order)
+function solveL(g, x) {
+  const y = bvNew(g.n), ord = g.order;
+  for (let q = g.n - 1; q >= 0; q--) {
+    const i = ord[q]; let am = x.m[i], ak = x.k[i];
+    for (const j of g.out[i]) { accAdd(am, ak, y.m[j], y.k[j]); am = _acc[0]; ak = _acc[1]; }
+    y.m[i] = am; y.k[i] = ak;
+  }
+  return y;
+}
+// y = L^{-T} x : y[j] = x[j] + sum over edges i->j of y[i]   (topological order)
+function solveLT(g, x) {
+  const y = bvNew(g.n), ord = g.order;
+  for (let q = 0; q < g.n; q++) {
+    const j = ord[q]; let am = x.m[j], ak = x.k[j];
+    for (const i of g.inn[j]) { accAdd(am, ak, y.m[i], y.k[i]); am = _acc[0]; ak = _acc[1]; }
+    y.m[j] = am; y.k[j] = ak;
+  }
+  return y;
+}
+// norm of a wide vector as { m, k } and its unit vector in doubles (far-smaller entries become 0)
+function bvNormalize(b) {
+  const n = b.m.length; let kmax = -1e9;
+  for (let i = 0; i < n; i++) if (b.m[i] !== 0 && b.k[i] > kmax) kmax = b.k[i];
+  const d = new Float64Array(n); let s = 0;
+  for (let i = 0; i < n; i++) {
+    if (b.m[i] === 0) continue; const dk = b.k[i] - kmax;
+    const v = dk === 0 ? b.m[i] : dk === -1 ? b.m[i] * SCI : 0; d[i] = v; s += v * v;
+  }
+  const nm = Math.sqrt(s); for (let i = 0; i < n; i++) d[i] /= nm;
+  return { unit: d, log10: Math.log10(nm) + kmax * LOG10SC };
+}
+// smallest singular triple of L by power iteration on L^{-1}: returns log10(sigma), u, v (unit, doubles)
+function smallestTriple(g, maxIter = 400) {
+  const n = g.n; let x = new Float64Array(n);
+  for (let i = 0; i < n; i++) x[i] = 1 + 0.37 * Math.sin(1.7 * i + 0.3);
+  let s0 = 0; for (let i = 0; i < n; i++) s0 += x[i] * x[i]; s0 = Math.sqrt(s0); for (let i = 0; i < n; i++) x[i] /= s0;
+  let iters = 0;
+  for (; iters < maxIter; iters++) {
+    const z = bvNormalize(solveLT(g, solveL(g, bvFrom(x)))).unit;
+    let diff = 0; for (let i = 0; i < n; i++) { const e = z[i] - x[i]; diff += e * e; }
+    x = z; if (diff < 1e-28) { iters++; break; }
+  }
+  const y = bvNormalize(solveL(g, bvFrom(x))); // L^{-1} u = v / sigma
+  return { log10sigma: -y.log10, u: x, v: y.unit, iters };
+}
+
+// ---------------------------------------------------------------- large n: count singular values below tau
+// Counts eigenvalues of L^T L below tau^2 by LDL^T. Order: c_X, c_{X-1}, ..., c_3 (banded, stable for tau < 0.9),
+// then a dense block {c_2, c_1, base vertices}.
+function makeCounter(g) {
+  const X = g.X, m = X - 2, D = NB + 2;
+  const nodeAt = (pos) => (pos < m ? g.c(X - pos) : pos === m ? g.c(2) : pos === m + 1 ? g.c(1) : pos - m - 2);
+  const col = (node) => { const r = [node], v = [1]; for (const i of g.inn[node]) { r.push(i); v.push(-1); } return [r, v]; };
+  const cols = []; for (let pos = 0; pos < m + D; pos++) cols.push(col(nodeAt(pos)));
+  const h = (a, b) => { const [ra, va] = cols[a], [rb, vb] = cols[b]; let s = 0; for (let i = 0; i < ra.length; i++) for (let j = 0; j < rb.length; j++) if (ra[i] === rb[j]) s += va[i] * vb[j]; return s; };
+  const d0 = new Float64Array(m), e1 = new Float64Array(m), e2 = new Float64Array(m), W0 = new Float64Array(m * D), G0 = new Float64Array(D * D);
+  for (let k = 0; k < m; k++) {
+    d0[k] = h(k, k); if (k + 1 < m) e1[k] = h(k, k + 1); if (k + 2 < m) e2[k] = h(k, k + 2);
+    for (let q = 0; q < D; q++) W0[k * D + q] = h(k, m + q);
+  }
+  for (let q = 0; q < D; q++) for (let r = 0; r < D; r++) G0[q * D + r] = h(m + q, m + r);
+  const d = new Float64Array(m), f1 = new Float64Array(m), W = new Float64Array(m * D), G = new Float64Array(D * D);
+  return function count(tau) {
+    const t2 = tau * tau; let neg = 0;
+    for (let k = 0; k < m; k++) { d[k] = d0[k] - t2; f1[k] = e1[k]; }
+    W.set(W0); G.set(G0); for (let q = 0; q < D; q++) G[q * D + q] -= t2;
+    for (let k = 0; k < m; k++) {
+      const pv = d[k]; if (pv < 0) neg++;
+      const a = f1[k], b = k + 2 < m ? e2[k] : 0, ip = 1 / pv, base = k * D;
+      if (k + 1 < m) {
+        d[k + 1] -= a * a * ip; f1[k + 1] -= a * b * ip;
+        if (a !== 0) for (let q = 0; q < D; q++) W[base + D + q] -= a * W[base + q] * ip;
+      }
+      if (k + 2 < m) { d[k + 2] -= b * b * ip; if (b !== 0) for (let q = 0; q < D; q++) W[base + 2 * D + q] -= b * W[base + q] * ip; }
+      for (let q = 0; q < D; q++) { const wq = W[base + q]; if (wq === 0) continue; const f = wq * ip; for (let r = 0; r < D; r++) G[q * D + r] -= f * W[base + r]; }
+    }
+    // inertia of the dense D x D remainder via symmetric Jacobi eigenvalues
+    const Mx = []; for (let q = 0; q < D; q++) Mx.push(Array.from(G.subarray(q * D, q * D + D)));
+    for (let sweep = 0; sweep < 60; sweep++) {
+      let off = 0;
+      for (let p = 0; p < D - 1; p++) for (let q = p + 1; q < D; q++) {
+        const apq = Mx[p][q]; if (apq === 0) continue; off += apq * apq;
+        const th = (Mx[q][q] - Mx[p][p]) / (2 * apq), t = Math.sign(th || 1) / (Math.abs(th) + Math.sqrt(1 + th * th)), cs = 1 / Math.sqrt(1 + t * t), sn = cs * t;
+        for (let r = 0; r < D; r++) { const x = Mx[r][p], y = Mx[r][q]; Mx[r][p] = cs * x - sn * y; Mx[r][q] = sn * x + cs * y; }
+        for (let r = 0; r < D; r++) { const x = Mx[p][r], y = Mx[q][r]; Mx[p][r] = cs * x - sn * y; Mx[q][r] = sn * x + cs * y; }
+      }
+      if (off < 1e-26) break;
+    }
+    for (let q = 0; q < D; q++) if (Mx[q][q] < 0) neg++;
+    return neg;
+  };
+}
+function largestSigma(g) { // power iteration on L^T L
+  const n = g.n; let x = new Float64Array(n).fill(1 / Math.sqrt(n)), lam = 0;
+  for (let it = 0; it < 80; it++) {
+    const y = new Float64Array(n); for (let i = 0; i < n; i++) { let s = x[i]; for (const j of g.out[i]) s -= x[j]; y[i] = s; } // y = L x
+    const z = new Float64Array(n); for (let i = 0; i < n; i++) { z[i] += y[i]; for (const j of g.out[i]) z[j] -= y[i]; } // z = L^T y
+    let s = 0; for (let i = 0; i < n; i++) s += z[i] * z[i]; lam = Math.sqrt(s); for (let i = 0; i < n; i++) x[i] = z[i] / lam;
+  }
+  return Math.sqrt(lam);
+}
+
+// ---------------------------------------------------------------- the analysis the page shows
+const DENSE_MAX = 150;
+function analyze(S, T, X) {
+  const g = buildGraph(S, T, X), n = g.n, p = g.p;
+  const safe = 1 / (5 * n * n * p * p), target = safe / 2;
+  const r = { g, n, p, N: g.N, safe, target, rowNorm: g.rowNorm, colNorm: g.colNorm, bound: Math.sqrt(n) * p, dropped: [], mode: n <= DENSE_MAX ? 'dense' : 'large' };
+  const term = (log10sigma, u, v) => { // one singular direction: overlaps and contribution to N(s,t)
+    let ps = 0, pt = 0; for (let i = 0; i < n; i++) { ps += g.fromS[i] * u[i]; pt += g.toT[i] * v[i]; }
+    return { log10sigma, projS: Math.abs(ps), projT: Math.abs(pt), sign: Math.sign(ps * pt), // a/sigma = |row s . u|, b/sigma = |col t . v|
+      log10a: log10sigma + Math.log10(Math.abs(ps) || 1e-300), log10b: log10sigma + Math.log10(Math.abs(pt) || 1e-300),
+      log10contrib: log10sigma + Math.log10(Math.abs(ps * pt) || 1e-300), log10bound: log10sigma + Math.log10(n * p * p) };
+  };
+  if (r.mode === 'dense') {
+    const sv = jacobiSVD(denseL(g));
+    r.sigmas = sv.map((o) => o.sigma);
+    let refined = null;
+    if (r.sigmas[0] < 1e-6) { refined = smallestTriple(g); r.sigmas[0] = Math.pow(10, refined.log10sigma); }
+    sv.forEach((o, idx) => {
+      if (idx === 0 && refined) { if (refined.log10sigma < Math.log10(safe)) r.dropped.push(term(refined.log10sigma, refined.u, refined.v)); }
+      else if (o.sigma < safe) r.dropped.push(term(Math.log10(o.sigma), o.u, o.v));
+    });
+    r.log10min = refined ? refined.log10sigma : Math.log10(r.sigmas[0]);
+    if (n <= 9 && !refined) r.terms = sv.map((o) => { const t = term(Math.log10(o.sigma), o.u, o.v); return t.sign * Math.pow(10, t.log10contrib); }); // each term of the sum, for the small graph
+    r.keptMin = r.sigmas[r.dropped.length]; r.sigmaMax = r.sigmas[n - 1];
+  } else {
+    const st = smallestTriple(g); r.log10min = st.log10sigma;
+    const count = makeCounter(g);
+    r.below = count(1e-3); // how many singular values are below 0.001
+    let lo = 1e-3, hi = 0.9;
+    if (count(hi) <= r.below) { r.keptMin = hi; r.keptMinIsBound = true; }
+    else { for (let it = 0; it < 16; it++) { const mid = Math.sqrt(lo * hi); if (count(mid) > r.below) hi = mid; else lo = mid; } r.keptMin = Math.sqrt(lo * hi); }
+    r.sigmaMax = largestSigma(g);
+    if (st.log10sigma < Math.log10(safe)) r.dropped.push(term(st.log10sigma, st.u, st.v));
+    r.unexpected = r.below !== 1;
+  }
+  r.kept = n - r.dropped.length;
+  // total dropped contribution (signed), as a plain double (it is far below 1e-300 in the big cases: then 0)
+  r.droppedTotal = r.dropped.reduce((s, d) => s + d.sign * Math.pow(10, d.log10contrib), 0);
+  r.log10ChainPaths = log10ChainPaths(X);
+  return r;
+}
+
+if (typeof module !== 'undefined') module.exports = { BASE, BASE_EDGES, NB, buildGraph, denseL, jacobiSVD, smallestTriple, makeCounter, largestSigma, analyze, log10ChainPaths };
+</script>
+<script>
+// Page logic for the Theorem 1.2 demo. Uses the functions in core.js.
+(function () {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const NSVG = 'http://www.w3.org/2000/svg';
+  const el = (tag, attrs, text) => { const e = document.createElementNS(NSVG, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text != null) e.textContent = text; return e; };
+  const state = { S: 0, T: 5, X: 0, pick: 's', step: 0, R: null, err: null };
+
+  // ---------------------------------------------------------------- number formatting
+  const SUP = { '-': '−' };
+  const sup = (n) => '<sup>' + String(n).replace(/-/g, SUP['-']) + '</sup>';
+  const group = (n) => Math.round(n).toLocaleString('en-US');
+  function fmt(x, digits = 3) { // plain number
+    if (x === 0) return '0';
+    const a = Math.abs(x);
+    if (a >= 1e-3 && a < 1e6) return String(Number(x.toPrecision(digits)));
+    return fmtLog(Math.log10(a), digits, x < 0);
+  }
+  function fmtLog(l10, digits = 2, neg = false) { // number given by its log10
+    if (l10 > -3 && l10 < 6) return (neg ? '−' : '') + String(Number(Math.pow(10, l10).toPrecision(digits + 1)));
+    let e = Math.floor(l10), m = Math.pow(10, l10 - e);
+    let ms = m.toFixed(digits - 1); if (ms.startsWith('10')) { ms = (1).toFixed(digits - 1); e += 1; }
+    return '<span class="nw">' + (neg ? '−' : '') + ms + ' × 10' + sup(e) + '</span>';
+  }
+  const M = (s) => '<span class="m">' + s + '</span>';
+  const sub = (s, j) => M(s) + '<sub>' + M(j) + '</sub>';
+  const name = (i) => (i < NB ? BASE[i] : 'c');
+
+  // ---------------------------------------------------------------- graph drawing
+  const POS = { s: [205, 44], x: [345, 44], a: [135, 132], b: [275, 132], c: [75, 220], t: [195, 220], y: [345, 220] };
+  const RAD = 22, CY = 318, CR = 18;
+  function chainSlots(X) { // which chain vertices are drawn, and where
+    if (X === 0) return [];
+    const x0 = 44, x1 = 516;
+    if (X <= 9) return Array.from({ length: X }, (_, i) => ({ i: i + 1, x: X === 1 ? 280 : x0 + (x1 - x0) * i / (X - 1) }));
+    const xs = [0, 1, 2, 4, 5, 6].map((k) => x0 + (x1 - x0) * k / 6), ids = [1, 2, 3, X - 2, X - 1, X];
+    return ids.map((i, k) => ({ i, x: xs[k] })).concat([{ dots: true, x: x0 + (x1 - x0) * 3 / 6 }]);
+  }
+  function line(g, x1, y1, x2, y2, r1, r2, cls, marker) {
+    const d = Math.hypot(x2 - x1, y2 - y1), ux = (x2 - x1) / d, uy = (y2 - y1) / d;
+    g.appendChild(el('line', { x1: x1 + ux * r1, y1: y1 + uy * r1, x2: x2 - ux * (r2 + 2), y2: y2 - uy * (r2 + 2), class: cls, 'marker-end': 'url(#' + marker + ')' }));
+  }
+  function drawGraph() {
+    const ge = $('g-edges'), gn = $('g-nodes'), gc = $('g-caps'); ge.textContent = ''; gn.textContent = ''; gc.textContent = '';
+    const G = state.R.g, onPath = (u, v) => state.S !== state.T && G.fromS[BASE.indexOf(u)] > 0 && G.toT[BASE.indexOf(v)] > 0;
+    BASE_EDGES.forEach(([u, v]) => { const on = onPath(u, v); line(ge, POS[u][0], POS[u][1], POS[v][0], POS[v][1], RAD, RAD, on ? 'edge onpath' : 'edge', on ? 'ah2' : 'ah'); });
+    const X = state.X, slots = chainSlots(X), real = slots.filter((s) => !s.dots);
+    $('graph').setAttribute('viewBox', X > 0 ? '0 0 560 392' : '0 0 560 268');
+    if (X > 0) {
+      for (let k = 0; k + 1 < real.length; k++) if (real[k + 1].i === real[k].i + 1) line(ge, real[k].x, CY, real[k + 1].x, CY, CR, CR, 'edge', 'ah');
+      for (let k = 0; k + 2 < real.length; k++) if (real[k + 2].i === real[k].i + 2) { // skip edges, drawn as arcs below
+        const a = real[k].x, b = real[k + 2].x;
+        ge.appendChild(el('path', { d: `M${a + 8} ${CY + CR - 1} Q${(a + b) / 2} ${CY + 58} ${b - 10} ${CY + CR + 1}`, class: 'edge', 'marker-end': 'url(#ah)' }));
+      }
+      const dots = slots.find((s) => s.dots);
+      if (dots) { gc.appendChild(el('text', { x: dots.x, y: CY + 6, 'text-anchor': 'middle', class: 'cap', 'font-size': 26 }, '⋯')); }
+      // attachments: s -> c_X and c_1 -> t
+      const sp = POS[BASE[state.S]], tp = POS[BASE[state.T]], first = real[0], last = real[real.length - 1];
+      ge.appendChild(el('path', { d: `M${sp[0] + RAD - 2} ${sp[1] + 8} C${540} ${sp[1] + 60} ${548} ${CY - 120} ${last.x + 4} ${CY - CR - 3}`, class: 'edge att', 'marker-end': 'url(#ah3)' }));
+      ge.appendChild(el('path', { d: `M${first.x - 2} ${CY - CR} C${first.x - 26} ${CY - 70} ${tp[0] - 70} ${tp[1] + 70} ${tp[0] - 9} ${tp[1] + RAD + 3}`, class: 'edge att', 'marker-end': 'url(#ah3)' }));
+      real.forEach((s) => {
+        const g = el('g', { class: 'node chain' }); g.appendChild(el('circle', { cx: s.x, cy: CY, r: CR }));
+        const t = el('text', { x: s.x, y: CY, 'font-size': 15 }); t.appendChild(el('tspan', { class: 'mt' }, 'c'));
+        const lab = s.i <= 3 ? String(s.i) : s.i === X ? (X > 9 ? 'X' : String(X)) : s.i === X - 1 ? (X > 9 ? 'X−1' : String(s.i)) : s.i === X - 2 ? (X > 9 ? 'X−2' : String(s.i)) : String(s.i);
+        t.appendChild(el('tspan', { 'font-size': 10, dy: 5 }, lab)); g.appendChild(t); gn.appendChild(g);
+      });
+      gc.appendChild(el('text', { x: 280, y: 386, 'text-anchor': 'middle', class: 'cap' }, `${group(X)} added vertices`));
+    }
+    BASE.forEach((nm, i) => {
+      const st = i === state.S || i === state.T;
+      const g = el('g', { class: 'node pick' + (st ? ' st' : ''), tabindex: 0, role: 'button', 'aria-label': 'vertex ' + nm });
+      g.appendChild(el('circle', { cx: POS[nm][0], cy: POS[nm][1], r: RAD }));
+      g.appendChild(el('text', { x: POS[nm][0], y: POS[nm][1], class: 'mt' }, nm));
+      const choose = () => { if (state.pick === 's') state.S = i; else state.T = i; recompute(); };
+      g.addEventListener('click', choose); g.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); choose(); } });
+      gn.appendChild(g);
+      if (st) {
+        const both = state.S === state.T, lab = both ? 'source and target' : i === state.S ? 'source' : 'target', px = POS[nm][0], py = POS[nm][1];
+        const at = py < 100 ? { x: px, y: py - RAD - 7, 'text-anchor': 'middle' } : py > 200 && state.X > 0 ? { x: px + RAD + 6, y: py + 5, 'text-anchor': 'start' } : py > 200 ? { x: px, y: py + RAD + 17, 'text-anchor': 'middle' } : nm === 'a' ? { x: px - RAD - 7, y: py + 5, 'text-anchor': 'end' } : { x: px + RAD + 7, y: py + 5, 'text-anchor': 'start' };
+        gc.appendChild(el('text', Object.assign({ class: 'tag' }, at), lab));
+      }
+    });
+  }
+
+  // ---------------------------------------------------------------- facts under the controls
+  function drawFacts() {
+    const R = state.R, f = $('facts');
+    const items = [['Vertices (n)', group(R.n)], ['Paths from s to t', group(R.N)], ['Largest count (p)', group(R.p)], ['Terms dropped', R.dropped.length ? group(R.dropped.length) : 'none']];
+    if (state.X > 1) items.push(['Paths along the added chain', fmtLog(R.log10ChainPaths, 2)]);
+    f.innerHTML = items.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
+  }
+
+  // ---------------------------------------------------------------- singular value plot
+  // Drawn at the container's own pixel width, so the labels stay readable on a phone.
+  const boxW = (svg) => Math.max(300, Math.min(900, Math.round(svg.parentNode.getBoundingClientRect().width || 760)));
+  function drawPlot(svg) {
+    const R = state.R, W = boxW(svg), H = 262, ay = 176;
+    const off = R.dropped.some((d) => d.log10sigma < Math.floor(Math.log10(R.target)) - 1);
+    const x0 = off ? 118 : 26, x1 = W - 22;
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.style.aspectRatio = `${W} / ${H}`; svg.textContent = '';
+    const lo = Math.floor(Math.log10(R.target)) - 1, hi = 1;
+    const sx = (l) => x0 + (x1 - x0) * (l - lo) / (hi - lo);
+    // cutoff band
+    const cx0 = sx(Math.log10(R.target)), cx1 = sx(Math.log10(R.safe)), cm = (cx0 + cx1) / 2;
+    svg.appendChild(el('rect', { x: cx0, y: 46, width: Math.max(cx1 - cx0, 3), height: ay - 46, class: 'cut' }));
+    const capAnchor = cm < 90 ? 'start' : cm > W - 90 ? 'end' : 'middle', capX = cm < 90 ? 8 : cm > W - 90 ? W - 8 : cm;
+    svg.appendChild(el('text', { x: capX, y: 20, 'text-anchor': capAnchor, class: 'cutlab' }, 'cutoff'));
+    svg.appendChild(el('text', { x: capX, y: 38, 'text-anchor': capAnchor }, 'lands in this band'));
+    if (cx0 - x0 > 86) svg.appendChild(el('text', { x: cx0 - 8, y: 66, 'text-anchor': 'end', class: 'droplab' }, '← dropped'));
+    if (x1 - cx1 > 70) svg.appendChild(el('text', { x: cx1 + 8, y: 66, class: 'droplab' }, 'kept →'));
+    // axis with ticks at powers of ten, thinned so the labels never touch
+    svg.appendChild(el('line', { x1: x0, y1: ay, x2: x1, y2: ay, class: 'axis' }));
+    const stepT = Math.max(1, Math.ceil((hi - lo) / Math.max(2, Math.floor((x1 - x0) / 58))));
+    for (let l = hi; l >= lo; l -= stepT) {
+      svg.appendChild(el('line', { x1: sx(l), y1: ay, x2: sx(l), y2: ay + 6, class: 'tick' }));
+      const t = el('text', { x: sx(l), y: ay + 24, 'text-anchor': 'middle' }); t.appendChild(el('tspan', {}, l === 0 ? '1' : '10'));
+      if (l !== 0) t.appendChild(el('tspan', { 'font-size': 10, dy: -6 }, String(l).replace('-', '−'))); svg.appendChild(t);
+    }
+    svg.appendChild(el('text', { x: (x0 + x1) / 2, y: H - 8, 'text-anchor': 'middle' }, W < 560 ? 'singular values, small to large' : 'singular values, small to large (each tick is 10 times the last)'));
+    // kept values
+    const my = ay - 30;
+    if (R.mode === 'dense') {
+      R.sigmas.forEach((s, i) => { if (i < R.dropped.length) return; svg.appendChild(el('circle', { cx: sx(Math.log10(s)), cy: my, r: 6.5, class: 'kept' })); });
+    } else {
+      const a = sx(Math.log10(R.keptMin)), b = sx(Math.log10(R.sigmaMax));
+      svg.appendChild(el('rect', { x: a, y: my - 9, width: Math.max(b - a, 6), height: 18, rx: 4, class: 'band' }));
+    }
+    svg.appendChild(el('text', { x: x1, y: ay - 78, 'text-anchor': 'end', class: 'droplab' }, `${group(R.kept)} kept, from ${fmt(R.keptMin, 2)} to ${fmt(R.sigmaMax, 3)}`));
+    // dropped values: on the axis if they fit, otherwise in the off-scale zone at the far left
+    R.dropped.forEach((d, i) => {
+      const on = d.log10sigma >= lo, px = on ? sx(d.log10sigma) : 40;
+      svg.appendChild(el('circle', { cx: px, cy: my, r: 7, class: 'dropped' }));
+      if (!on) {
+        svg.appendChild(el('line', { x1: 10, y1: ay, x2: 78, y2: ay, class: 'axis' }));
+        svg.appendChild(el('line', { x1: 86, y1: ay - 8, x2: 93, y2: ay + 8, class: 'brk' })); svg.appendChild(el('line', { x1: 97, y1: ay - 8, x2: 104, y2: ay + 8, class: 'brk' }));
+        svg.appendChild(el('line', { x1: 40, y1: ay, x2: 40, y2: ay + 6, class: 'tick' }));
+        const t = el('text', { x: 40, y: ay + 24, 'text-anchor': 'middle' }); t.appendChild(el('tspan', {}, '10')); t.appendChild(el('tspan', { 'font-size': 10, dy: -6 }, String(Math.floor(d.log10sigma)).replace('-', '−'))); svg.appendChild(t);
+        svg.appendChild(el('text', { x: 8, y: ay + 46, class: 'droplab' }, 'far off the scale'));
+      }
+      if (i === 0) svg.appendChild(el('text', { x: on ? Math.max(px, 44) : 8, y: ay - 56, 'text-anchor': on ? 'middle' : 'start', class: 'droplab' }, `${R.dropped.length} dropped`));
+    });
+  }
+
+  // ---------------------------------------------------------------- rounding picture
+  function drawRound(svg, est) {
+    const R = state.R, N = R.N, W = boxW(svg), H = 150, x0 = 22, x1 = W - 22, ay = 92, a = N - 0.75, b = N + 0.75;
+    const sx = (v) => x0 + (x1 - x0) * (v - a) / (b - a);
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.style.aspectRatio = `${W} / ${H}`; svg.textContent = '';
+    svg.appendChild(el('rect', { x: sx(N - 0.5), y: ay - 34, width: sx(N + 0.5) - sx(N - 0.5), height: 34, class: 'zone' }));
+    svg.appendChild(el('rect', { x: sx(N - 0.4), y: ay - 20, width: sx(N + 0.4) - sx(N - 0.4), height: 20, class: 'budget' }));
+    svg.appendChild(el('line', { x1: x0, y1: ay, x2: x1, y2: ay, class: 'axis' }));
+    [N - 0.5, N, N + 0.5].forEach((v) => { svg.appendChild(el('line', { x1: sx(v), y1: ay, x2: sx(v), y2: ay + 6, class: 'tick' })); svg.appendChild(el('text', { x: sx(v), y: ay + 24, 'text-anchor': 'middle' }, String(v))); });
+    svg.appendChild(el('line', { x1: sx(N), y1: ay - 44, x2: sx(N), y2: ay, class: 'truth' }));
+    svg.appendChild(el('text', { x: sx(N), y: ay - 50, 'text-anchor': 'middle', class: 'lab' }, `true count ${N}`));
+    svg.appendChild(el('circle', { cx: sx(est), cy: ay - 10, r: 8, class: 'est' }));
+    const ex = Math.max(60, Math.min(W - 60, sx(est)));
+    svg.appendChild(el('text', { x: ex, y: ay + 48, 'text-anchor': 'middle', class: 'lab' }, `estimate ${est.toFixed(3)}`));
+  }
+
+  // ---------------------------------------------------------------- the proof steps
+  const STEPS = ['The promise', 'The cutoff', 'One dropped term', 'Why it is tiny', 'Round'];
+  const sig = sub('σ', 'j'), aj = sub('a', 'j'), bj = sub('b', 'j');
+  const frac = (top, bot) => `<span class="frac"><span>${top}</span><span>${bot}</span></span>`;
+  const plural = (k, w) => `${group(k)} ${w}${k === 1 ? '' : 's'}`;
+  const cta = (label, what = 'add', cls = 'act') => `<button type="button" class="${cls}" data-cta="${what}">${label}</button>`;
+  const signed = (v) => (v <= -0.0005 ? '− ' : '+ ') + Math.abs(v).toFixed(3);
+
+  // The promise as a table: one column per vertex, counts out of the source and into the target.
+  function countTable() {
+    const R = state.R, g = R.g, cell = (v) => `<td class="${v > 0 ? 'on' : ''}">${group(v)}</td>`;
+    let head = '<td></td>', r1 = `<th scope="row"><span class="long">paths from the source to it</span><span class="short">from source</span></th>`, r2 = `<th scope="row"><span class="long">paths from it to the target</span><span class="short">to target</span></th>`;
+    BASE.forEach((nm, i) => {
+      const tag = i === state.S && i === state.T ? 'source, target' : i === state.S ? 'source' : i === state.T ? 'target' : '';
+      head += `<th scope="col" class="${tag ? 'st' : ''}">${M(nm)}${tag ? `<small>${tag}</small>` : ''}</th>`; r1 += cell(g.fromS[i]); r2 += cell(g.toT[i]);
+    });
+    if (state.X > 0) {
+      let m1 = 0, m2 = 0; for (let i = NB; i < R.n; i++) { if (g.fromS[i] > m1) m1 = g.fromS[i]; if (g.toT[i] > m2) m2 = g.toT[i]; }
+      head += `<th scope="col" class="added"><span class="long">each added vertex</span><span class="short">added</span></th>`; r1 += `<td class="added"><span class="long">at most </span><span class="short">≤ </span>${group(m1)}</td>`; r2 += `<td class="added"><span class="long">at most </span><span class="short">≤ </span>${group(m2)}</td>`;
+    }
+    return `<div class="tablewrap"><table class="ptable"><thead><tr>${head}</tr></thead><tbody><tr>${r1}</tr><tr>${r2}</tr></tbody></table></div>`;
+  }
+  function noDropHTML() {
+    return `<div class="verdict keep">Nothing is dropped in this graph, so this step has no work to do.</div>
+      <p class="lead">Every singular value is above the cutoff, so every term is kept. A term is dropped only when some other part of the graph has a huge number of paths.</p>
+      <div class="row">${cta(`Add ${group(readX())} vertices to see a dropped term`)}</div>`;
+  }
+  function render() {
+    const R = state.R, d = R.dropped[0], p = $('panel'), k = state.step; let h = '';
+    const s = M('s'), t = M('t'), nd = R.dropped.length;
+    if (k === 0) {
+      const moved = state.S !== 0 || state.T !== 5;
+      h = `<p class="kicker">Before we start · The promise</p><h2>Few paths out of the source, few paths into the target</h2>
+        <p class="lead">Theorem 1.2 asks for one thing. No vertex is reached from the source ${s} by many paths, and no vertex reaches the target ${t} by many paths. The rest of the graph can be as tangled as it likes.</p>
+        ${moved ? `<p class="note">You chose vertex ${M(BASE[state.S])} as the source and vertex ${M(BASE[state.T])} as the target. From here on, ${s} means the source and ${t} means the target.</p>` : ''}
+        ${countTable()}
+        <div class="lines"><div class="line"><div class="lab">The largest number in the table</div>
+          <div class="eq">${M('p')} = <b>${group(R.p)}</b>, &nbsp; with ${M('n')} = ${group(R.n)} vertices</div>
+          <div class="why">${state.X > 1 ? `The added chain has about ${fmtLog(R.log10ChainPaths, 2)} paths from its first vertex to its last. None of them starts at ${s} or ends at ${t}, so the table does not see them.` : `Every count is ${R.p === 1 ? '0 or 1' : 'at most ' + group(R.p)}. Vertex ${M('x')} has 2 paths to vertex ${M('y')}, but that only matters if ${M('y')} is the target.`}</div></div></div>
+        <div class="verdict keep">The promise holds. The number we want is ${M('N')}(${s}, ${t}) = ${group(R.N)}, the number of paths from ${s} to ${t}.</div>`;
+    } else if (k === 1) {
+      const chips = R.terms ? `<div class="sum" aria-label="The terms of the sum"><span>${M('N')}(${s}, ${t}) =</span>${R.terms.map((v, i) => `<span class="chip">${i === 0 ? signed(v).replace('+ ', '').replace('− ', '−') : signed(v)}</span>`).join('')}<span>= <b>${group(R.N)}</b></span></div>
+        <p class="note">One term for each of the ${group(R.n)} singular values, smallest singular value first.</p>` : '';
+      h = `<p class="kicker">The cutoff</p><h2>Is any term too costly to compute?</h2>
+        <p class="lead">The quantum algorithm gets the path count as a sum of ${group(R.n)} terms, one for each singular value of the matrix ${M('L')} = ${M('I')} − ${M('A')}. To compute a term it divides by that singular value, and dividing by a very small number takes a lot of memory. So it drops every term whose singular value is below a cutoff.</p>
+        ${chips}
+        <div class="eq">cutoff = ${frac('1', `5${M('n')}<sup>2</sup>${M('p')}<sup>2</sup>`)} = <b>${fmt(R.safe, 3)}</b></div>
+        <svg id="plot" role="img" aria-label="Singular values against the cutoff"></svg>
+        <div class="verdict ${nd ? 'dropv' : 'keep'}">${nd
+          ? `${nd} of the ${group(R.n)} singular values ${nd === 1 ? 'is' : 'are'} below the cutoff: ${sig} = ${fmtLog(d.log10sigma, 2)}. The quantum algorithm drops ${nd === 1 ? 'that term' : 'those terms'}.`
+          : `Nothing is dropped. The smallest singular value is ${fmt(R.keptMin, 3)}, about ${group(R.keptMin / R.safe)} times the cutoff.`}</div>
+        <p class="note">The algorithm cannot place the cutoff exactly. It aims at half this value, ${fmt(R.target, 3)}, and lands somewhere in the shaded band.${R.mode === 'large' ? ` For ${group(R.n)} vertices the page does not compute every singular value. It finds the smallest one directly and checks by counting that exactly ${R.below} lie${R.below === 1 ? 's' : ''} below 0.001.` : ''}</p>`;
+    } else if (k === 2) {
+      h = `<p class="kicker">Proof idea · Step 1 of 3</p><h2>Look at one dropped term</h2>` + (d ? `
+        <p class="lead">Dropping looks risky. The term is divided by a tiny number, so it could be huge. The promise says it is not.</p>
+        <div class="eq">one term = ${frac(`${aj} × ${bj}`, sig)} &nbsp; with ${sig} = <b>${fmtLog(d.log10sigma, 2)}</b></div>
+        <p class="note">${aj} measures how much this term involves the source, and ${bj} how much it involves the target. Both are between 0 and 1.</p>
+        <div class="lines">
+          <div class="line"><div class="lab">Few paths leave the source, so ${aj} is small</div>
+            <div class="eq">${frac(aj, sig)} = <b>${fmt(d.projS, 3)}</b> &nbsp;≤&nbsp; √${M('n')} · ${M('p')} = ${fmt(R.bound, 3)}</div>
+            <div class="why">This ratio is the shadow of the first row of the table in step 1 along one direction. A shadow is never longer than the row itself, and the row has ${M('n')} numbers, each at most ${M('p')}.</div></div>
+          <div class="line"><div class="lab">Few paths enter the target, so ${bj} is small too</div>
+            <div class="eq">${frac(bj, sig)} = <b>${fmt(d.projT, 3)}</b> &nbsp;≤&nbsp; √${M('n')} · ${M('p')} = ${fmt(R.bound, 3)}</div></div>
+          <div class="line"><div class="lab">So both are about as tiny as the singular value</div>
+            <div class="eq">${aj} = ${fmtLog(d.log10a, 2)}, &nbsp; ${bj} = ${fmtLog(d.log10b, 2)}</div></div>
+        </div>` : noDropHTML());
+    } else if (k === 3) {
+      h = `<p class="kicker">Proof idea · Step 2 of 3</p><h2>Two tiny numbers on top, one below</h2>` + (d ? `
+        <p class="lead">Both ${aj} and ${bj} carry a factor ${sig}. One of them cancels the division. The other stays, so the whole term is about as small as ${sig} itself.</p>
+        <div class="eq">${frac(`${aj} × ${bj}`, sig)} = ${frac(`${fmtLog(d.log10a, 2)} × ${fmtLog(d.log10b, 2)}`, fmtLog(d.log10sigma, 2))} = <b>${fmtLog(d.log10contrib, 2)}</b></div>
+        <div class="lines"><div class="line"><div class="lab">The bound from the proof</div>
+          <div class="eq">dropped term &nbsp;≤&nbsp; ${sig} · ${M('n')} · ${M('p')}<sup>2</sup> = ${fmtLog(d.log10bound, 2)}</div></div></div>
+        <div class="verdict dropv">Dropping this term changes the path count by about ${fmtLog(d.log10contrib, 2)}. That is far too small to matter.</div>` : noDropHTML());
+    } else {
+      const tot = Math.abs(R.droppedTotal), est = R.N - R.droppedTotal + state.err, rounded = Math.round(est), l10 = d ? d.log10contrib : null;
+      h = `<p class="kicker">Proof idea · Step 3 of 3</p><h2>Add up the errors, then round</h2>
+        <p class="lead">Two things can push the result away from the true count. Each is at most 1/5, so together they stay below 1/2, and rounding to the nearest whole number gives the exact count.</p>
+        <div class="lines">
+          <div class="line"><div class="lab">Error 1 · The dropped terms</div><div class="eq">${nd ? `${plural(nd, 'term')}, total ${tot < 1e-12 ? fmtLog(l10, 2) : fmt(tot, 2)}` : 'nothing dropped, total 0'} &nbsp;≤&nbsp; 1/5</div></div>
+          <div class="line"><div class="lab">Error 2 · The quantum estimate of the kept terms</div><div class="eq">this run: ${state.err < 0 ? '−' : '+'}${Math.abs(state.err).toFixed(3)} &nbsp; (at most 1/5 either way)</div></div>
+          <div class="line"><div class="lab">Result</div>
+            <div class="eq">estimate <b>${est.toFixed(3)}</b> &nbsp;→&nbsp; rounds to <b>${rounded}</b> ${rounded === R.N ? '✓' : ''}</div></div>
+        </div>
+        <svg id="round" role="img" aria-label="The estimate and the rounding interval"></svg>
+        <p class="note legend"><span><i class="sw zone"></i>everything here rounds to ${group(R.N)}</span><span><i class="sw budget"></i>where the estimate can land</span></p>
+        <div class="row"><button id="again" type="button" class="ghost">Run the estimate again</button>
+          <span class="note">Simulated. The page picks the estimate error at random. No quantum computer is involved.</span></div>
+        <div class="verdict keep">The algorithm answers ${rounded}. That is exactly the number of paths from ${s} to ${t}${nd ? ', even with a term dropped' : ''}.</div>
+        <div class="row">${state.X === 0 ? cta(`Now add ${group(readX())} vertices and go through it again`) : cta('Remove the added vertices and start over', 'remove', 'ghost')}</div>`;
+    }
+    h += `<div class="nav"><button id="back" type="button" class="ghost" ${k === 0 ? 'disabled' : ''}>← Back</button><span class="count">${k + 1} of ${STEPS.length}</span><button id="next" type="button" class="act" ${k === STEPS.length - 1 ? 'disabled' : ''}>Next →</button></div>`;
+    p.innerHTML = h;
+    if (k === 1) drawPlot($('plot'));
+    if (k === 4) { drawRound($('round'), R.N - R.droppedTotal + state.err); $('again').addEventListener('click', () => { newErr(); render(); }); }
+    p.querySelectorAll('[data-cta]').forEach((b) => b.addEventListener('click', () => (b.dataset.cta === 'add' ? doAdd() : doRemove())));
+    $('back').addEventListener('click', () => go(k - 1)); $('next').addEventListener('click', () => go(k + 1));
+    $('steps').innerHTML = STEPS.map((nm, i) => `<button type="button" data-i="${i}" ${i === k ? 'aria-current="step"' : ''} class="${i < k ? 'done' : ''}"><span class="n">${i + 1}</span>${nm}</button>`).join('');
+    $('steps').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => go(Number(b.dataset.i))));
+  }
+  const newErr = () => { state.err = (Math.random() * 2 - 1) * 0.2; };
+  function go(i) { state.step = Math.max(0, Math.min(STEPS.length - 1, i)); render(); }
+
+  // ---------------------------------------------------------------- controls
+  function drawCaption() {
+    const R = state.R, same = state.S === state.T;
+    const path = same ? 'The source and the target are the same vertex, so the only path is the one that stays put.'
+      : R.N > 0 ? `Teal arrows: the ${R.N === 1 ? 'one path' : group(R.N) + ' paths'} from the source to the target.` : 'There is no path from the source to the target, so the count is 0.';
+    $('graphcap').innerHTML = path + (state.X > 0 ? ` Dashed arrows attach the ${group(state.X)} added vertices.` : '');
+  }
+  function recompute() {
+    state.R = analyze(state.S, state.T, state.X); newErr();
+    drawGraph(); drawCaption(); drawFacts(); render();
+    $('remove').hidden = state.X === 0;
+  }
+  function readX() { let v = Math.floor(Number($('xin').value)); if (!Number.isFinite(v)) v = 2; return Math.max(2, Math.min(300000, v)); }
+  function syncAddLabel() { $('add').textContent = `Add ${group(readX())} vertices, keeping both bounds for s and t`; document.querySelectorAll('#presets button').forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.x) === readX()))); }
+  function setPick(w) { state.pick = w; $('pick-s').setAttribute('aria-pressed', String(w === 's')); $('pick-t').setAttribute('aria-pressed', String(w === 't')); }
+  function doAdd() {
+    const X = readX(); $('xin').value = X; syncAddLabel(); $('add').disabled = true; $('add').textContent = 'Computing…';
+    document.querySelectorAll('[data-cta="add"]').forEach((b) => { b.disabled = true; b.textContent = 'Computing…'; });
+    setTimeout(() => { state.X = X; state.step = 0; recompute(); $('add').disabled = false; syncAddLabel(); }, 30);
+  }
+  function doRemove() { state.X = 0; state.step = 0; recompute(); }
+  $('pick-s').addEventListener('click', () => setPick('s')); $('pick-t').addEventListener('click', () => setPick('t'));
+  $('xin').addEventListener('input', () => { syncAddLabel(); if (state.R) render(); });
+  document.querySelectorAll('#presets button').forEach((b) => b.addEventListener('click', () => { $('xin').value = b.dataset.x; syncAddLabel(); render(); }));
+  $('add').addEventListener('click', doAdd);
+  $('remove').addEventListener('click', doRemove);
+  document.addEventListener('keydown', (e) => {
+    if (e.target && (e.target.tagName === 'INPUT' || e.target.closest && e.target.closest('#graph'))) return;
+    if (e.key === 'ArrowRight') go(state.step + 1); else if (e.key === 'ArrowLeft') go(state.step - 1);
+  });
+  let rz = 0, lastW = 0;
+  window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { const w = $('panel').getBoundingClientRect().width; if (Math.abs(w - lastW) > 8) { lastW = w; render(); } }, 120); });
+  syncAddLabel(); recompute();
+})();
+
+</script>
+
+</body>
+</html>
