@@ -135,6 +135,7 @@ sup { font-size: .68em; line-height: 0 }
 .ptable tbody th { text-align: left; font-weight: 500; color: var(--muted); font-size: 15px; padding-left: 0 }
 .ptable td { color: var(--drop) } .ptable td.on { color: var(--ink); font-weight: 600 }
 .ptable .added { font-size: 14px; color: var(--muted); white-space: nowrap; font-weight: 500 }
+.ptable thead th.chain { font-size: 16px; color: var(--navy); font-weight: 600 } .ptable thead th.chain small { color: var(--muted) }
 .frac { display: inline-flex; flex-direction: column; vertical-align: middle; text-align: center; margin: 0 .15em; line-height: 1.25 }
 .frac > span:first-child { border-bottom: 1.5px solid currentColor; padding: 0 .3em 1px }
 .frac > span:last-child { padding: 1px .3em 0 }
@@ -638,7 +639,7 @@ if (typeof module !== 'undefined') module.exports = { BASE, BASE_EDGES, NB, buil
     });
     if (state.X > 0) {
       let m1 = 0, m2 = 0; for (let i = NB; i < R.n; i++) { if (g.fromS[i] > m1) m1 = g.fromS[i]; if (g.toT[i] > m2) m2 = g.toT[i]; }
-      head += `<th scope="col" class="added"><span class="long">each added vertex</span><span class="short">added</span></th>`; r1 += `<td class="added"><span class="long">at most </span><span class="short">≤ </span>${group(m1)}</td>`; r2 += `<td class="added"><span class="long">at most </span><span class="short">≤ </span>${group(m2)}</td>`;
+      head += `<th scope="col" class="added chain">${M('c')}<sub>1</sub> … ${M('c')}<sub>${state.X > 9 ? M('X') : state.X}</sub><small>added</small></th>`; r1 += `<td class="added"><span class="long">at most </span><span class="short">≤ </span>${group(m1)}</td>`; r2 += `<td class="added"><span class="long">at most </span><span class="short">≤ </span>${group(m2)}</td>`;
     }
     return `<div class="tablewrap"><table class="ptable"><thead><tr>${head}</tr></thead><tbody><tr>${r1}</tr><tr>${r2}</tr></tbody></table></div>`;
   }
