@@ -171,11 +171,11 @@ sup { font-size: .68em; line-height: 0 }
   <header>
     <p class="kicker">Theorem 1.2 · Apers &amp; Edenhofer</p>
     <h1>Does dropping happen?</h1>
-    <p>A quantum algorithm counts the paths from <span class="m">s</span> to <span class="m">t</span> by adding up many terms, and it drops the terms that would cost too much memory. This page shows, with real numbers, when a term is dropped and why the answer is still exact.</p>
+    <p>A quantum algorithm counts the paths from <span class="m">s</span> to <span class="m">t</span> by adding up many terms, and drops the ones that cost too much memory. See when a term is dropped, and why the answer stays exact.</p>
     <ol class="how">
-      <li><b>Walk through the five steps</b> on the small graph. Nothing is dropped.</li>
-      <li><b>Add 100,000 vertices</b> and walk through again. One term is dropped.</li>
-      <li><b>Try another source or target</b> by tapping a vertex.</li>
+      <li><b>Walk through the five steps.</b> Nothing is dropped.</li>
+      <li><b>Add 100,000 vertices</b> and go again. One term is dropped.</li>
+      <li><b>Tap a vertex</b> to change the source or target.</li>
     </ol>
   </header>
 
@@ -213,7 +213,7 @@ sup { font-size: .68em; line-height: 0 }
           <button id="add" type="button" class="act">Add 100,000 vertices, keeping both bounds for s and t</button>
           <button id="remove" type="button" class="ghost" hidden>Remove them</button>
         </div>
-        <p class="hint" id="addhint">The added vertices form a chain. Each one points to the next and to the one after, so the number of paths along the chain roughly doubles every two vertices. The chain is attached so that no count out of the source or into the target changes.</p>
+        <p class="hint" id="addhint">The added vertices form a chain with a huge number of paths. No count out of the source or into the target changes.</p>
         <dl class="facts" id="facts"></dl>
       </div>
     </div>
@@ -221,7 +221,6 @@ sup { font-size: .68em; line-height: 0 }
     <div class="col">
       <div class="steps" id="steps" role="tablist" aria-label="Proof steps"></div>
       <section id="panel" aria-live="polite"></section>
-      <p class="hint keys">The ← and → keys also move between steps.</p>
     </div>
   </div>
 
@@ -232,7 +231,6 @@ sup { font-size: .68em; line-height: 0 }
       <div><dt>The bound <span class="m">p</span></dt><dd>The largest number of paths from the source to any one vertex, or from any one vertex to the target.</dd></div>
       <div><dt>Singular values</dt><dd>A list of <span class="m">n</span> positive numbers that describe the matrix <span class="m">L</span> = <span class="m">I</span> − <span class="m">A</span>, where <span class="m">A</span> records the arrows. The path count is a sum with one term per singular value.</dd></div>
       <div><dt>Cutoff</dt><dd>Terms whose singular value is below it are dropped. Theorem 1.2 uses 1 / (5<span class="m">n</span><sup>2</sup><span class="m">p</span><sup>2</sup>).</dd></div>
-      <div><dt>What is simulated</dt><dd>Every number is computed by ordinary code in your browser. Only the estimate error in the last step is picked at random.</dd></div>
     </dl>
   </details>
 </div>
@@ -651,7 +649,7 @@ if (typeof module !== 'undefined') module.exports = { BASE, BASE_EDGES, NB, buil
   }
   function noDropHTML() {
     return `<div class="verdict keep">Nothing is dropped in this graph, so this step has no work to do.</div>
-      <p class="lead">Every singular value is above the cutoff, so every term is kept. A term is dropped only when some other part of the graph has a huge number of paths.</p>
+      <p class="lead">Every term is kept. A term is dropped only when another part of the graph has a huge number of paths.</p>
       <div class="row">${cta(`Add ${group(readX())} vertices to see a dropped term`)}</div>`;
   }
   function render() {
@@ -659,51 +657,50 @@ if (typeof module !== 'undefined') module.exports = { BASE, BASE_EDGES, NB, buil
     const s = M('s'), t = M('t'), nd = R.dropped.length;
     if (k === 0) {
       const moved = state.S !== 0 || state.T !== 5;
-      h = `<p class="kicker">Before we start · The promise</p><h2>Few paths out of the source, few paths into the target</h2>
-        <p class="lead">Theorem 1.2 asks for one thing. No vertex is reached from the source ${s} by many paths, and no vertex reaches the target ${t} by many paths. The rest of the graph can be as tangled as it likes.</p>
-        ${moved ? `<p class="note">You chose vertex ${M(BASE[state.S])} as the source and vertex ${M(BASE[state.T])} as the target. From here on, ${s} means the source and ${t} means the target.</p>` : ''}
+      h = `<p class="kicker">Step 1 of 5 · The promise</p><h2>Few paths out of the source, few paths into the target</h2>
+        <p class="lead">Theorem 1.2 asks for one thing: few paths from the source ${s} to any vertex, and few paths from any vertex to the target ${t}. The rest of the graph can be anything.</p>
+        ${moved ? `<p class="note">Here ${s} means the source, vertex ${M(BASE[state.S])}, and ${t} means the target, vertex ${M(BASE[state.T])}.</p>` : ''}
         ${countTable()}
         <div class="lines"><div class="line"><div class="lab">The largest number in the table</div>
           <div class="eq">${M('p')} = <b>${group(R.p)}</b>, &nbsp; with ${M('n')} = ${group(R.n)} vertices</div>
-          <div class="why">${state.X > 1 ? `The added chain has about ${fmtLog(R.log10ChainPaths, 2)} paths from its first vertex to its last. None of them starts at ${s} or ends at ${t}, so the table does not see them.` : `Every count is ${R.p === 1 ? '0 or 1' : 'at most ' + group(R.p)}. Vertex ${M('x')} has 2 paths to vertex ${M('y')}, but that only matters if ${M('y')} is the target.`}</div></div></div>
-        <div class="verdict keep">The promise holds. The number we want is ${M('N')}(${s}, ${t}) = ${group(R.N)}, the number of paths from ${s} to ${t}.</div>`;
+          <div class="why">${state.X > 1 ? `The added chain has about ${fmtLog(R.log10ChainPaths, 2)} paths from end to end. None starts at ${s} or ends at ${t}.` : `Every count is ${R.p === 1 ? '0 or 1' : 'at most ' + group(R.p)}.`}</div></div></div>
+        <div class="verdict keep">The promise holds. We want ${M('N')}(${s}, ${t}) = ${group(R.N)}, the number of paths from ${s} to ${t}.</div>`;
     } else if (k === 1) {
-      const chips = R.terms ? `<div class="sum" aria-label="The terms of the sum"><span>${M('N')}(${s}, ${t}) =</span>${R.terms.map((v, i) => `<span class="chip">${i === 0 ? signed(v).replace('+ ', '').replace('− ', '−') : signed(v)}</span>`).join('')}<span>= <b>${group(R.N)}</b></span></div>
-        <p class="note">One term for each of the ${group(R.n)} singular values, smallest singular value first.</p>` : '';
-      h = `<p class="kicker">The cutoff</p><h2>Is any term too costly to compute?</h2>
-        <p class="lead">The quantum algorithm gets the path count as a sum of ${group(R.n)} terms, one for each singular value of the matrix ${M('L')} = ${M('I')} − ${M('A')}. To compute a term it divides by that singular value, and dividing by a very small number takes a lot of memory. So it drops every term whose singular value is below a cutoff.</p>
+      const chips = R.terms ? `<div class="sum" aria-label="The terms of the sum"><span>${M('N')}(${s}, ${t}) =</span>${R.terms.map((v, i) => `<span class="chip">${i === 0 ? signed(v).replace('+ ', '').replace('− ', '−') : signed(v)}</span>`).join('')}<span>= <b>${group(R.N)}</b></span></div>` : '';
+      h = `<p class="kicker">Step 2 of 5 · The cutoff</p><h2>Is any term too costly to compute?</h2>
+        <p class="lead">The path count is a sum of ${group(R.n)} terms, one per singular value of ${M('L')} = ${M('I')} − ${M('A')}. Each term is divided by its singular value, and dividing by a tiny number takes a lot of memory. So the quantum algorithm drops every term below a cutoff.</p>
         ${chips}
         <div class="eq">cutoff = ${frac('1', `5${M('n')}<sup>2</sup>${M('p')}<sup>2</sup>`)} = <b>${fmt(R.safe, 3)}</b></div>
         <svg id="plot" role="img" aria-label="Singular values against the cutoff"></svg>
         <div class="verdict ${nd ? 'dropv' : 'keep'}">${nd
           ? `${nd} of the ${group(R.n)} singular values ${nd === 1 ? 'is' : 'are'} below the cutoff: ${sig} = ${fmtLog(d.log10sigma, 2)}. The quantum algorithm drops ${nd === 1 ? 'that term' : 'those terms'}.`
           : `Nothing is dropped. The smallest singular value is ${fmt(R.keptMin, 3)}, about ${group(R.keptMin / R.safe)} times the cutoff.`}</div>
-        <p class="note">The algorithm cannot place the cutoff exactly. It aims at half this value, ${fmt(R.target, 3)}, and lands somewhere in the shaded band.${R.mode === 'large' ? ` For ${group(R.n)} vertices the page does not compute every singular value. It finds the smallest one directly and checks by counting that exactly ${R.below} lie${R.below === 1 ? 's' : ''} below 0.001.` : ''}</p>`;
+        <p class="note">The cutoff lands somewhere in the shaded band.</p>`;
     } else if (k === 2) {
-      h = `<p class="kicker">Proof idea · Step 1 of 3</p><h2>Look at one dropped term</h2>` + (d ? `
-        <p class="lead">Dropping looks risky. The term is divided by a tiny number, so it could be huge. The promise says it is not.</p>
+      h = `<p class="kicker">Step 3 of 5 · One dropped term</p><h2>Look at one dropped term</h2>` + (d ? `
+        <p class="lead">Dropping looks risky: the term is divided by a tiny number, so it could be huge. The promise says it is not.</p>
         <div class="eq">one term = ${frac(`${aj} × ${bj}`, sig)} &nbsp; with ${sig} = <b>${fmtLog(d.log10sigma, 2)}</b></div>
-        <p class="note">${aj} measures how much this term involves the source, and ${bj} how much it involves the target. Both are between 0 and 1.</p>
+        <p class="note">${aj}: how much this term involves the source. ${bj}: how much it involves the target.</p>
         <div class="lines">
           <div class="line"><div class="lab">Few paths leave the source, so ${aj} is small</div>
             <div class="eq">${frac(aj, sig)} = <b>${fmt(d.projS, 3)}</b> &nbsp;≤&nbsp; √${M('n')} · ${M('p')} = ${fmt(R.bound, 3)}</div>
-            <div class="why">This ratio is the shadow of the first row of the table in step 1 along one direction. A shadow is never longer than the row itself, and the row has ${M('n')} numbers, each at most ${M('p')}.</div></div>
+            <div class="why">This is a shadow of the first row of the table in step 1. It cannot be longer than the row: ${M('n')} numbers, each at most ${M('p')}.</div></div>
           <div class="line"><div class="lab">Few paths enter the target, so ${bj} is small too</div>
             <div class="eq">${frac(bj, sig)} = <b>${fmt(d.projT, 3)}</b> &nbsp;≤&nbsp; √${M('n')} · ${M('p')} = ${fmt(R.bound, 3)}</div></div>
           <div class="line"><div class="lab">So both are about as tiny as the singular value</div>
             <div class="eq">${aj} = ${fmtLog(d.log10a, 2)}, &nbsp; ${bj} = ${fmtLog(d.log10b, 2)}</div></div>
         </div>` : noDropHTML());
     } else if (k === 3) {
-      h = `<p class="kicker">Proof idea · Step 2 of 3</p><h2>Two tiny numbers on top, one below</h2>` + (d ? `
-        <p class="lead">Both ${aj} and ${bj} carry a factor ${sig}. One of them cancels the division. The other stays, so the whole term is about as small as ${sig} itself.</p>
+      h = `<p class="kicker">Step 4 of 5 · Why it is tiny</p><h2>Two tiny numbers on top, one below</h2>` + (d ? `
+        <p class="lead">${aj} and ${bj} each carry a factor ${sig}. One cancels the division. The other stays, so the term is about as small as ${sig}.</p>
         <div class="eq">${frac(`${aj} × ${bj}`, sig)} = ${frac(`${fmtLog(d.log10a, 2)} × ${fmtLog(d.log10b, 2)}`, fmtLog(d.log10sigma, 2))} = <b>${fmtLog(d.log10contrib, 2)}</b></div>
         <div class="lines"><div class="line"><div class="lab">The bound from the proof</div>
           <div class="eq">dropped term &nbsp;≤&nbsp; ${sig} · ${M('n')} · ${M('p')}<sup>2</sup> = ${fmtLog(d.log10bound, 2)}</div></div></div>
-        <div class="verdict dropv">Dropping this term changes the path count by about ${fmtLog(d.log10contrib, 2)}. That is far too small to matter.</div>` : noDropHTML());
+        <div class="verdict dropv">Dropping this term changes the path count by about ${fmtLog(d.log10contrib, 2)}.</div>` : noDropHTML());
     } else {
       const tot = Math.abs(R.droppedTotal), est = R.N - R.droppedTotal + state.err, rounded = Math.round(est), l10 = d ? d.log10contrib : null;
-      h = `<p class="kicker">Proof idea · Step 3 of 3</p><h2>Add up the errors, then round</h2>
-        <p class="lead">Two things can push the result away from the true count. Each is at most 1/5, so together they stay below 1/2, and rounding to the nearest whole number gives the exact count.</p>
+      h = `<p class="kicker">Step 5 of 5 · Round</p><h2>Add up the errors, then round</h2>
+        <p class="lead">Two errors, each at most 1/5. Together they stay below 1/2, so rounding gives the exact count.</p>
         <div class="lines">
           <div class="line"><div class="lab">Error 1 · The dropped terms</div><div class="eq">${nd ? `${plural(nd, 'term')}, total ${tot < 1e-12 ? fmtLog(l10, 2) : fmt(tot, 2)}` : 'nothing dropped, total 0'} &nbsp;≤&nbsp; 1/5</div></div>
           <div class="line"><div class="lab">Error 2 · The quantum estimate of the kept terms</div><div class="eq">this run: ${state.err < 0 ? '−' : '+'}${Math.abs(state.err).toFixed(3)} &nbsp; (at most 1/5 either way)</div></div>
@@ -713,11 +710,11 @@ if (typeof module !== 'undefined') module.exports = { BASE, BASE_EDGES, NB, buil
         <svg id="round" role="img" aria-label="The estimate and the rounding interval"></svg>
         <p class="note legend"><span><i class="sw zone"></i>everything here rounds to ${group(R.N)}</span><span><i class="sw budget"></i>where the estimate can land</span></p>
         <div class="row"><button id="again" type="button" class="ghost">Run the estimate again</button>
-          <span class="note">Simulated. The page picks the estimate error at random. No quantum computer is involved.</span></div>
-        <div class="verdict keep">The algorithm answers ${rounded}. That is exactly the number of paths from ${s} to ${t}${nd ? ', even with a term dropped' : ''}.</div>
+          <span class="note">Simulated: the error is picked at random.</span></div>
+        <div class="verdict keep">The algorithm answers ${rounded}, exactly the number of paths from ${s} to ${t}${nd ? ', even with a term dropped' : ''}.</div>
         <div class="row">${state.X === 0 ? cta(`Now add ${group(readX())} vertices and go through it again`) : cta('Remove the added vertices and start over', 'remove', 'ghost')}</div>`;
     }
-    h += `<div class="nav"><button id="back" type="button" class="ghost" ${k === 0 ? 'disabled' : ''}>← Back</button><span class="count">${k + 1} of ${STEPS.length}</span><button id="next" type="button" class="act" ${k === STEPS.length - 1 ? 'disabled' : ''}>Next →</button></div>`;
+    h += `<div class="nav"><button id="back" type="button" class="ghost" ${k === 0 ? 'disabled' : ''}>← Back</button><button id="next" type="button" class="act" ${k === STEPS.length - 1 ? 'disabled' : ''}>Next →</button></div>`;
     p.innerHTML = h;
     if (k === 1) drawPlot($('plot'));
     if (k === 4) { drawRound($('round'), R.N - R.droppedTotal + state.err); $('again').addEventListener('click', () => { newErr(); render(); }); }
